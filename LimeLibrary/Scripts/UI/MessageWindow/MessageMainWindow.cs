@@ -49,19 +49,28 @@ public class MessageMainWindow : UISingleView {
     return UniTask.CompletedTask;
   }
 
-  public async UniTask<bool> ShowText(string text, CancellationToken cancellationToken, float durationMultiplier = 1.0f) {
+  public async UniTask<bool> ShowText(string text, CancellationToken cancellationToken, float durationMultiplier = 1.0f, UniTask waitBeforePlay = default) {
     var variantText = GetActiveText();
-    if (variantText == null) return false;
+    if (variantText == null) {
+      await waitBeforePlay;
+      return false;
+    }
 
     int generation = BeginText(text);
     using var mergedCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cancellationTokenSource.Token);
 
     variantText.text = string.Empty;
-    float duration = _messageWindowSettings.ShowTextDurationEveryChar * text.Length * durationMultiplier;
-    bool isCancel = await variantText.PlayTextTween(text, duration, mergedCancellationTokenSource.Token).SuppressCancellationThrow();
-    // 後続の再生要求やバリアント切り替えに追い越されていたら状態を戻さない
-    if (generation == _textGeneration) _isShowingText = false;
-    return isCancel;
+    try {
+      // 再生中の扱いにしてから待つので、待つ間も WaitText と SkipText が効く
+      await waitBeforePlay;
+      if (mergedCancellationTokenSource.IsCancellationRequested) return true;
+
+      float duration = _messageWindowSettings.ShowTextDurationEveryChar * text.Length * durationMultiplier;
+      return await variantText.PlayTextTween(text, duration, mergedCancellationTokenSource.Token).SuppressCancellationThrow();
+    } finally {
+      // 後続の再生要求やバリアント切り替えに追い越されていたら状態を戻さない
+      if (generation == _textGeneration) _isShowingText = false;
+    }
   }
 
   public async UniTask WaitText(CancellationToken cancellationToken) {
