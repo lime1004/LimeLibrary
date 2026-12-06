@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using LimeLibrary.UI.View;
@@ -11,6 +12,8 @@ public class MessageWindowManager : MonoBehaviour {
   private MessageWindow _messageWindow;
   [SerializeField]
   private Camera _camera;
+
+  private int _hideGeneration;
 
   public async UniTask Initialize() {
     await _messageWindow.Initialize(_camera);
@@ -38,15 +41,24 @@ public class MessageWindowManager : MonoBehaviour {
 
   public async UniTask HideMessageMainWindow(CancellationToken cancellationToken) {
     if (!IsShowMessageMainWindow()) return;
+    _hideGeneration++;
     await UniTask.WhenAll(
       HideSpeakerWindow(cancellationToken),
       _messageWindow.MessageMainWindow.Hide(cancellationToken));
   }
 
   public async UniTask ShowMainText(string text, MessageWindowType messageWindowType, CancellationToken cancellationToken, float durationMultiplier = 1.0f) {
-    await UniTask.WhenAll(
-      ShowMessageMainWindow(messageWindowType, cancellationToken),
-      _messageWindow.MessageMainWindow.ShowText(text, cancellationToken, durationMultiplier));
+    // ウィンドウが出きってから文字を流す
+    var showWindowTask = ShowMessageMainWindowBeforeText(messageWindowType, cancellationToken);
+    await _messageWindow.MessageMainWindow.ShowText(text, cancellationToken, durationMultiplier, showWindowTask);
+  }
+
+  private async UniTask ShowMessageMainWindowBeforeText(MessageWindowType messageWindowType, CancellationToken cancellationToken) {
+    int hideGeneration = _hideGeneration;
+    // NOTE: 先に始まった表示の途中なら待たない。先の表示が打ち切られると Showing のまま残り、待ちが抜けなくなるため
+    await ShowMessageMainWindow(messageWindowType, cancellationToken);
+    // 出しきるまでに閉じる要求が来たら、開き直していても文字は流さない
+    if (hideGeneration != _hideGeneration || !IsShowMessageMainWindow()) throw new OperationCanceledException(cancellationToken);
   }
 
   public async UniTask WaitMainText(CancellationToken cancellationToken) {
