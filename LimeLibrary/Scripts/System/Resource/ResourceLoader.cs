@@ -3,6 +3,10 @@ using UnityEngine;
 using LimeLibrary.Extensions;
 using LimeLibrary.Utility;
 
+#if LIME_R3
+using R3;
+#endif
+
 #if LIME_UNITASK
 using Cysharp.Threading.Tasks;
 #endif
@@ -91,8 +95,7 @@ public static class ResourceLoader {
   /// GameObjectを同期ロードしてInstantiate
   /// </summary>
   public static GameObject Instantiate(string address, Transform parent = null) {
-    using var prefab = Load<GameObject>(address);
-    return !prefab.HasResource() ? null : UnityUtility.Instantiate(prefab.Resource, parent);
+    return InstantiatePrefab(Load<GameObject>(address), parent);
   }
 
   /// <summary>
@@ -109,8 +112,7 @@ public static class ResourceLoader {
   /// GameObjectを非同期ロードしてInstantiate
   /// </summary>
   public static async UniTask<GameObject> InstantiateAsync(string address, CancellationToken cancellationToken, Transform parent = null) {
-    using var prefab = await LoadAsync<GameObject>(address, cancellationToken);
-    return !prefab.HasResource() ? null : UnityUtility.Instantiate(prefab.Resource, parent);
+    return InstantiatePrefab(await LoadAsync<GameObject>(address, cancellationToken), parent, cancellationToken);
   }
 
   /// <summary>
@@ -235,8 +237,7 @@ public static class ResourceLoader {
   /// GameObjectを同期ロードしてInstantiate
   /// </summary>
   public static GameObject Instantiate(string path, Transform parent = null) {
-    using var prefab = Load<GameObject>(path);
-    return !prefab.HasResource() ? null : UnityUtility.Instantiate(prefab.Resource, parent);
+    return InstantiatePrefab(Load<GameObject>(path), parent);
   }
 
   /// <summary>
@@ -253,8 +254,7 @@ public static class ResourceLoader {
   /// GameObjectを非同期ロードしてInstantiate
   /// </summary>
   public static async UniTask<GameObject> InstantiateAsync(string path, CancellationToken cancellationToken, Transform parent = null) {
-    using var prefab = await LoadAsync<GameObject>(path, cancellationToken);
-    return !prefab.HasResource() ? null : UnityUtility.Instantiate(prefab.Resource, parent);
+    return InstantiatePrefab(await LoadAsync<GameObject>(path, cancellationToken), parent, cancellationToken);
   }
 
   /// <summary>
@@ -292,6 +292,29 @@ public static class ResourceLoader {
     return exists;
   }
 #endif
+
+  private static GameObject InstantiatePrefab(DynamicResource<GameObject> prefab, Transform parent, CancellationToken cancellationToken = default) {
+    GameObject instance = null;
+    try {
+      cancellationToken.ThrowIfCancellationRequested();
+      if (!prefab.HasResource()) return null;
+      instance = UnityUtility.Instantiate(prefab.Resource, parent);
+      if (instance == null) return null;
+
+#if LIME_R3
+      prefab.AddTo(instance);
+#else
+      instance.AddComponent<PrefabResourceLifetime>().Bind(prefab);
+#endif
+      prefab = null;
+      return instance;
+    } finally {
+      if (prefab != null) {
+        if (instance != null) Object.Destroy(instance);
+        prefab.Dispose();
+      }
+    }
+  }
 }
 
 }
