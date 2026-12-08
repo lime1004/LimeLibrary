@@ -80,6 +80,83 @@ public class UISharedInputActionTests : InputTestFixture {
   }
 
   [Test]
+  public void 作成前に指定した機器だけが有効になり対象外の押下は離し待ちに入らない() {
+    var other = InputSystem.AddDevice<Gamepad>();
+    var keyboard = InputSystem.AddDevice<Keyboard>();
+    var devices = new InputDevice[] { _gamepad, keyboard };
+    UISharedInputActionRegistry.SetDevices(devices);
+    devices[0] = other;
+    Press(other.buttonSouth);
+
+    var receiver = CreateReceiver("A", "<Gamepad>/buttonSouth");
+    receiver.AddInputBinding("<Keyboard>/space");
+    PressAndRelease(_gamepad.buttonSouth);
+    Assert.That(_log, Is.EqualTo(new[] { "A:press", "A:release" }));
+    Release(other.buttonSouth);
+    PressAndRelease(other.buttonSouth);
+    Assert.That(_log.Count, Is.EqualTo(2));
+    PressAndRelease(keyboard.spaceKey);
+
+    Assert.That(_log, Is.EqualTo(new[] { "A:press", "A:release", "A:press", "A:release" }));
+  }
+
+  [Test]
+  public void 対象外のスティックが中央に戻っても押下中の反復が続く() {
+    var other = InputSystem.AddDevice<Gamepad>();
+    UISharedInputActionRegistry.SetDevices(new InputDevice[] { _gamepad });
+    CreateReceiver("A", "<Gamepad>/leftStick/up", RepeatInteractions);
+
+    Set(_gamepad.leftStick, Vector2.up);
+    Assert.That(_log, Is.EqualTo(new[] { "A:press" }));
+    _log.Clear();
+    Set(other.leftStick, Vector2.up * 0.3f);
+    Set(other.leftStick, Vector2.zero);
+    Assert.That(_log, Is.Empty);
+
+    AdvanceTime(1.0);
+    Assert.That(_log, Is.Not.Empty);
+    Assert.That(_log, Is.All.EqualTo("A:press"));
+    _log.Clear();
+    Set(_gamepad.leftStick, Vector2.zero);
+    Assert.That(_log, Is.EqualTo(new[] { "A:release" }));
+  }
+
+  [Test]
+  public void 機器の切り替えは既存と新規の共有アクションに反映される() {
+    var other = InputSystem.AddDevice<Gamepad>();
+    UISharedInputActionRegistry.SetDevices(new InputDevice[] { _gamepad });
+    CreateReceiver("A", "<Gamepad>/buttonSouth");
+    PressAndRelease(_gamepad.buttonSouth);
+    _log.Clear();
+
+    UISharedInputActionRegistry.SetDevices(new InputDevice[] { other });
+    CreateReceiver("B", "<Gamepad>/buttonEast");
+    PressAndRelease(_gamepad.buttonSouth);
+    PressAndRelease(_gamepad.buttonEast);
+    Assert.That(_log, Is.Empty);
+    PressAndRelease(other.buttonSouth);
+    PressAndRelease(other.buttonEast);
+    Assert.That(_log, Is.EqualTo(new[] { "A:press", "A:release", "B:press", "B:release" }));
+  }
+
+  [Test]
+  public void 空の機器一覧はすべての機器を除外し制限を解除すると両方から入力できる() {
+    var other = InputSystem.AddDevice<Gamepad>();
+    CreateReceiver("A", "<Gamepad>/buttonSouth");
+    InputSystem.Update();
+
+    UISharedInputActionRegistry.SetDevices(System.Array.Empty<InputDevice>());
+    PressAndRelease(_gamepad.buttonSouth);
+    PressAndRelease(other.buttonSouth);
+    Assert.That(_log, Is.Empty);
+
+    UISharedInputActionRegistry.SetDevices(null);
+    PressAndRelease(_gamepad.buttonSouth);
+    PressAndRelease(other.buttonSouth);
+    Assert.That(_log, Is.EqualTo(new[] { "A:press", "A:release", "A:press", "A:release" }));
+  }
+
+  [Test]
   public void 押した瞬間に有効だった受け手すべてに届く() {
     CreateReceiver("A", "<Gamepad>/buttonSouth");
     CreateReceiver("B", "<Gamepad>/buttonSouth");

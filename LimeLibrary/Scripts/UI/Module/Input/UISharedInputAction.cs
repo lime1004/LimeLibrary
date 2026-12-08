@@ -33,10 +33,11 @@ internal sealed class UISharedInputAction {
   private bool IsButton => _bindingSet.ActionType == InputActionType.Button;
   public bool IsWaitingRelease => _isWaitingRelease;
 
-  public UISharedInputAction(UIInputBindingSet bindingSet) {
+  public UISharedInputAction(UIInputBindingSet bindingSet, ReadOnlyArray<InputDevice>? devices) {
     _bindingSet = bindingSet;
     _interactionPressPoint = FindInteractionPressPoint(bindingSet);
-    _inputAction = new InputAction("UIShared", bindingSet.ActionType, interactions: bindingSet.Interactions);
+    var actionMap = new InputActionMap("UIShared") { devices = devices };
+    _inputAction = actionMap.AddAction("UIShared", bindingSet.ActionType, interactions: bindingSet.Interactions);
     ApplyBindings();
 
     _inputAction.started += OnStarted;
@@ -326,9 +327,11 @@ internal sealed class UISharedInputAction {
   private bool IsBindingHeld(InputBinding binding, bool isModifierPart = false) {
     string path = binding.effectivePath;
     if (string.IsNullOrEmpty(path)) return false;
+    var devices = _inputAction.actionMap.devices;
     // NOTE: InputControlPath.Matchesは別名（<Gamepad>/aなど）を照らし合わせないため、割り当ての解決と同じ探し方でパスからコントロールを探す
     using (var controls = InputSystem.FindControls(path)) {
       foreach (var control in controls) {
+        if (devices.HasValue && !devices.Value.ContainsReference(control.device)) continue;
         if (isModifierPart ? IsPressedAsButton(control) : !IsReleased(control)) return true;
       }
     }
