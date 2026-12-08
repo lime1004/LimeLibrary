@@ -22,7 +22,7 @@ internal sealed class PrefabResourceLifetime : MonoBehaviour {
   }
 
   private async void WatchUntilAwake() {
-    // 一度もアクティブにならずに破棄されると OnDestroy が呼ばれないため、Awake まで監視する
+    // NOTE: 一度もアクティブにならずに破棄されると OnDestroy が呼ばれないため、Awake まで監視する
     while (!_awakened && this != null) {
       await Task.Yield();
     }

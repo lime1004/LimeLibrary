@@ -112,7 +112,7 @@ public static class ResourceLoader {
   /// GameObjectを非同期ロードしてInstantiate
   /// </summary>
   public static async UniTask<GameObject> InstantiateAsync(string address, CancellationToken cancellationToken, Transform parent = null) {
-    return InstantiatePrefab(await LoadAsync<GameObject>(address, cancellationToken), parent, cancellationToken);
+    return InstantiatePrefab(await LoadAsync<GameObject>(address, cancellationToken), parent);
   }
 
   /// <summary>
@@ -254,7 +254,7 @@ public static class ResourceLoader {
   /// GameObjectを非同期ロードしてInstantiate
   /// </summary>
   public static async UniTask<GameObject> InstantiateAsync(string path, CancellationToken cancellationToken, Transform parent = null) {
-    return InstantiatePrefab(await LoadAsync<GameObject>(path, cancellationToken), parent, cancellationToken);
+    return InstantiatePrefab(await LoadAsync<GameObject>(path, cancellationToken), parent);
   }
 
   /// <summary>
@@ -293,10 +293,9 @@ public static class ResourceLoader {
   }
 #endif
 
-  private static GameObject InstantiatePrefab(DynamicResource<GameObject> prefab, Transform parent, CancellationToken cancellationToken = default) {
+  private static GameObject InstantiatePrefab(DynamicResource<GameObject> prefab, Transform parent) {
     GameObject instance = null;
     try {
-      cancellationToken.ThrowIfCancellationRequested();
       if (!prefab.HasResource()) return null;
       instance = UnityUtility.Instantiate(prefab.Resource, parent);
       if (instance == null) return null;
