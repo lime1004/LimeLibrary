@@ -85,8 +85,10 @@ public class SelectableExtender {
   }
 
   public void AddSelectableAppearance(ExtendSelectionState extendSelectionState, SelectableAppearance.SelectableAppearance selectableAppearance, string inputMode, params string[] additionalInputModes) {
-    _selectableAppearanceDictionary.AddAppearance(extendSelectionState, selectableAppearance, inputMode);
-    _selectableAppearanceDictionary.AddAppearance(extendSelectionState, selectableAppearance, additionalInputModes);
+    var inputModes = new string[1 + additionalInputModes.Length];
+    inputModes[0] = inputMode;
+    additionalInputModes.CopyTo(inputModes, 1);
+    _selectableAppearanceDictionary.AddAppearance(extendSelectionState, selectableAppearance, inputModes);
   }
 
   public void ClearSelectableAppearance() {
