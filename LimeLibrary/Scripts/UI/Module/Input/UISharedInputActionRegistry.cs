@@ -2,21 +2,44 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.Utilities;
 
 namespace LimeLibrary.UI.Module.Input {
 
-internal static class UISharedInputActionRegistry {
+public static class UISharedInputActionRegistry {
   private static readonly Dictionary<string, UISharedInputAction> s_sharedInputActionMap = new();
   private static readonly List<UISharedInputAction> s_rebuildBuffer = new();
   private static readonly List<UIInputReceiver> s_pendingResolveList = new();
   private static readonly HashSet<UIInputReceiver> s_pendingResolveSet = new();
   private static readonly List<UIInputReceiver> s_resolveBuffer = new();
+  private static ReadOnlyArray<InputDevice>? s_devices;
   private static bool s_isSubscribed;
   private static bool s_isRebuilding;
   private static bool s_hasCapturedUpdate;
   private static uint s_capturedUpdateCount;
 
-  public static UISharedInputAction Acquire(UIInputBindingSet bindingSet) {
+  /// <summary>共有アクションが受け付ける機器を指定する。nullで制限を解除し、空の配列ですべての機器を除外する。入力の通知の中から呼ばない。</summary>
+  public static void SetDevices(ReadOnlyArray<InputDevice>? devices) {
+    if (HasSameDevices(devices)) return;
+
+    s_devices = devices.HasValue ? new ReadOnlyArray<InputDevice>(devices.Value.ToArray()) : (ReadOnlyArray<InputDevice>?)null;
+    foreach (var sharedInputAction in s_sharedInputActionMap.Values) {
+      sharedInputAction.SetDevices(s_devices);
+    }
+  }
+
+  private static bool HasSameDevices(ReadOnlyArray<InputDevice>? devices) {
+    if (!s_devices.HasValue || !devices.HasValue) return s_devices.HasValue == devices.HasValue;
+    var current = s_devices.Value;
+    var requested = devices.Value;
+    if (current.Count != requested.Count) return false;
+    for (int i = 0; i < current.Count; i++) {
+      if (current[i] != requested[i]) return false;
+    }
+    return true;
+  }
+
+  internal static UISharedInputAction Acquire(UIInputBindingSet bindingSet) {
     if (bindingSet.IsEmpty) return null;
 
     string key = bindingSet.CreateKey();
@@ -24,17 +47,17 @@ internal static class UISharedInputActionRegistry {
 
     Subscribe();
     // NOTE: 受け手が後から割り当てを足しても台帳の写しが変わらないよう、作った時点の中身を写して渡す
-    sharedInputAction = new UISharedInputAction(bindingSet.Clone());
+    sharedInputAction = new UISharedInputAction(key, bindingSet.Clone(), s_devices);
     s_sharedInputActionMap.Add(key, sharedInputAction);
     return sharedInputAction;
   }
 
-  public static void RequestResolve(UIInputReceiver receiver) {
+  internal static void RequestResolve(UIInputReceiver receiver) {
     Subscribe();
     if (s_pendingResolveSet.Add(receiver)) s_pendingResolveList.Add(receiver);
   }
 
-  public static void CaptureEnabledIfNewUpdate() {
+  internal static void CaptureEnabledIfNewUpdate() {
     // NOTE: 比較は一致だけで行う。エディタの更新の間は回の数がエディタ用に切り替わり、大小が意味を持たない
     uint updateCount = InputState.updateCount;
     if (s_hasCapturedUpdate && s_capturedUpdateCount == updateCount) return;
@@ -103,6 +126,7 @@ internal static class UISharedInputActionRegistry {
       InputSystem.onBeforeUpdate -= OnBeforeUpdate;
       InputSystem.onActionChange -= OnActionChange;
     }
+    s_devices = null;
     s_isSubscribed = false;
     s_isRebuilding = false;
     s_hasCapturedUpdate = false;
