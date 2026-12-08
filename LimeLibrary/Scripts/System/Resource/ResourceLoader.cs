@@ -197,17 +197,23 @@ public static class ResourceLoader {
 
   /// <summary>
   /// リソースの存在チェック
+  /// Addressables の初期化前やカタログの更新中は待たず、その時点の登録で判定する（初期化前は false）
   /// </summary>
   public static bool Exists(string address) {
-    var asyncOperationHandle = Addressables.LoadResourceLocationsAsync(address);
-    var list = asyncOperationHandle.WaitForCompletion();
-    return list.Any();
+    return ExistsLocation(address, null);
   }
 
+  /// <summary>
+  /// リソースの存在チェック
+  /// Addressables の初期化前やカタログの更新中は待たず、その時点の登録で判定する（初期化前は false）
+  /// </summary>
   public static bool Exists<T>(string address) {
-    var asyncOperationHandle = Addressables.LoadResourceLocationsAsync(address, typeof(T));
-    var locations = asyncOperationHandle.WaitForCompletion();
-    return locations.Any();
+    return ExistsLocation(address, typeof(T));
+  }
+
+  private static bool ExistsLocation(string address, System.Type type) {
+    return Addressables.ResourceLocators.Any(locator =>
+      locator.Locate(address, type, out var locations) && locations.Count > 0);
   }
 
 #else
