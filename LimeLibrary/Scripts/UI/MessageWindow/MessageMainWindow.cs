@@ -70,8 +70,10 @@ public class MessageMainWindow : UISingleView {
       if (secondsPerCharacter <= 0 || string.IsNullOrEmpty(text)) return false;
 
       variantText.maxVisibleCharacters = 0;
-      variantText.ForceMeshUpdate();
+      variantText.ForceMeshUpdate(true);
       int characterCount = variantText.textInfo.characterCount;
+      // NOTE: 親に Canvas がない場合などはメッシュを更新できないため、文字数が取れなければ本文の長さで送る
+      if (characterCount == 0) characterCount = text.Length;
       float duration = secondsPerCharacter * characterCount;
       float startTime = Time.time;
       while (Time.time - startTime < duration) {
@@ -80,7 +82,7 @@ public class MessageMainWindow : UISingleView {
         float progress = Mathf.Clamp01((Time.time - startTime) / duration);
         variantText.maxVisibleCharacters = (int) (progress * characterCount);
       }
-      return mergedCancellationTokenSource.IsCancellationRequested;
+      return false;
     } finally {
       // 後続の再生要求やバリアント切り替えに追い越されていたら状態を戻さない
       if (generation == _textGeneration) {
@@ -113,13 +115,14 @@ public class MessageMainWindow : UISingleView {
     return ++_textGeneration;
   }
 
-  private static void ReleaseCharacterLimit(TextMeshProUGUI text, bool canceled) {
+  private void ReleaseCharacterLimit(TextMeshProUGUI text, bool canceled) {
     if (text == null || text.maxVisibleCharacters == int.MaxValue) return;
 
     // 中断時は表示済みのところまで本文に残してから、次の表示に備えて制限を外す
     int visible = text.maxVisibleCharacters;
-    if (canceled && visible < text.textInfo.characterCount) {
-      int end = visible == 0 ? 0 : text.textInfo.characterInfo[visible].index;
+    int characterCount = text.textInfo.characterCount;
+    if (canceled && text.text == _playingText && (characterCount == 0 || visible < characterCount)) {
+      int end = characterCount == 0 || visible <= 0 ? visible : text.textInfo.characterInfo[visible].index;
       text.text = text.text.Substring(0, Mathf.Clamp(end, 0, text.text.Length));
     }
     text.maxVisibleCharacters = int.MaxValue;

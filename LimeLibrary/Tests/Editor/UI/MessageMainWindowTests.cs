@@ -17,19 +17,40 @@ public class MessageMainWindowTests {
   public void SetUp() {
     string path = AssetDatabase.GUIDToAssetPath("3b10623f996ef65488b7c1099cb86ae3");
     var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-    _window = Object.Instantiate(prefab.GetComponentInChildren<MessageMainWindow>(true));
+    var source = prefab.GetComponentInChildren<MessageMainWindow>(true);
+    foreach (var text in source.GetComponentsInChildren<TextMeshProUGUI>(true)) {
+      Assume.That(text.font != null, Is.True, "本文のテストには TMP のフォントアセットが必要");
+    }
+    using var serializedWindow = new SerializedObject(source);
+    var settings = serializedWindow.FindProperty("_messageWindowSettings").objectReferenceValue as MessageWindowSettings;
+    Assume.That(settings != null, Is.True, "文字送りの設定アセットが必要");
+    Assume.That(settings.ShowTextDurationEveryChar, Is.GreaterThan(0f), "文字送りのテストには正の表示時間が必要");
+
+    _window = Object.Instantiate(source);
     _window.MessageWindowType = MessageWindowType.Talk;
   }
 
   [TearDown]
   public void TearDown() {
-    Object.DestroyImmediate(_window.gameObject);
+    if (_window != null) Object.DestroyImmediate(_window.gameObject);
   }
 
   [UnityTest]
-  public IEnumerator 表示待ちの後に全文の行を組みスキップで全文を表示する() => UniTask.ToCoroutine(async () => {
-    const string message = "A<size=200%>B</size>";
+  public IEnumerator 文字送りの各段階で先頭文字の基準線と頂点の高さが変わらない() => UniTask.ToCoroutine(async () => {
+    const string prefix = "AB";
+    const string message = prefix + "<size=200%>C</size>";
+    const float tolerance = 0.001f;
     var text = _window.GetComponentInChildren<TextMeshProUGUI>();
+    text.text = message;
+    text.ForceMeshUpdate();
+    var first = text.textInfo.characterInfo[0];
+    float baseline = first.baseLine;
+    float vertexY = text.textInfo.meshInfo[first.materialReferenceIndex].vertices[first.vertexIndex].y;
+
+    text.text = prefix;
+    text.ForceMeshUpdate();
+    Assert.That(text.textInfo.characterInfo[0].baseLine, Is.GreaterThan(baseline + tolerance));
+
     var wait = new UniTaskCompletionSource();
     using var cancellation = new CancellationTokenSource();
     try {
@@ -38,14 +59,23 @@ public class MessageMainWindowTests {
       wait.TrySetResult();
       Assert.That(text.text, Is.EqualTo(message));
       Assert.That(text.maxVisibleCharacters, Is.Zero);
-      Assert.That(text.textInfo.characterCount, Is.EqualTo(2));
-      float baseline = text.textInfo.characterInfo[0].baseLine;
+      int characterCount = text.textInfo.characterCount;
+      Assert.That(characterCount, Is.EqualTo(3));
+      for (int visible = 1; visible <= characterCount; visible++) {
+        text.maxVisibleCharacters = visible;
+        text.ForceMeshUpdate();
+        first = text.textInfo.characterInfo[0];
+        Assert.That(first.isVisible, Is.True);
+        Assert.That(first.baseLine, Is.EqualTo(baseline).Within(tolerance), $"表示文字数 {visible}");
+        float actualY = text.textInfo.meshInfo[first.materialReferenceIndex].vertices[first.vertexIndex].y;
+        Assert.That(actualY, Is.EqualTo(vertexY).Within(tolerance), $"表示文字数 {visible}");
+      }
 
+      text.maxVisibleCharacters = 1;
       _window.SkipText();
-      Assert.That(text.maxVisibleCharacters, Is.GreaterThanOrEqualTo(2));
+      Assert.That(text.maxVisibleCharacters, Is.GreaterThanOrEqualTo(characterCount));
       text.ForceMeshUpdate();
-      Assert.That(text.textInfo.characterInfo[0].baseLine, Is.EqualTo(baseline).Within(0.001f));
-      Assert.That(text.textInfo.characterInfo[1].isVisible, Is.True);
+      Assert.That(text.textInfo.characterInfo[characterCount - 1].isVisible, Is.True);
       Assert.That(await show, Is.True);
 
       text.text = "ABCDE";
@@ -73,6 +103,19 @@ public class MessageMainWindowTests {
     text.text = "EFGH";
     text.ForceMeshUpdate();
     Assert.That(text.textInfo.characterInfo[3].isVisible, Is.True);
+  });
+
+  [UnityTest]
+  public IEnumerator 途中で本文が差し替わった場合はキャンセルしても新しい本文が残る() => UniTask.ToCoroutine(async () => {
+    var text = _window.GetComponentInChildren<TextMeshProUGUI>();
+    using var cancellation = new CancellationTokenSource();
+    var show = _window.ShowText("ABCD", cancellation.Token);
+    text.maxVisibleCharacters = 1;
+    text.text = "replacement";
+    cancellation.Cancel();
+    Assert.That(await show, Is.True);
+    Assert.That(text.text, Is.EqualTo("replacement"));
+    Assert.That(text.maxVisibleCharacters, Is.EqualTo(int.MaxValue));
   });
 
   [Test]
