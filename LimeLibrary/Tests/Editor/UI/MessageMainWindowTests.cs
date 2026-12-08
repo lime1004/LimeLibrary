@@ -41,6 +41,7 @@ public class MessageMainWindowTests {
     const string message = prefix + "<size=200%>C</size>";
     const float tolerance = 0.001f;
     var text = _window.GetComponentInChildren<TextMeshProUGUI>();
+    text.maxVisibleCharacters = int.MaxValue;
     text.text = message;
     text.ForceMeshUpdate();
     var first = text.textInfo.characterInfo[0];
@@ -71,6 +72,7 @@ public class MessageMainWindowTests {
         Assert.That(actualY, Is.EqualTo(vertexY).Within(tolerance), $"表示文字数 {visible}");
       }
 
+      // NOTE: 末尾まで表示したループの後で、スキップが残りの字を表示することを確かめる
       text.maxVisibleCharacters = 1;
       _window.SkipText();
       Assert.That(text.maxVisibleCharacters, Is.GreaterThanOrEqualTo(characterCount));
@@ -117,6 +119,29 @@ public class MessageMainWindowTests {
     Assert.That(text.text, Is.EqualTo("replacement"));
     Assert.That(text.maxVisibleCharacters, Is.EqualTo(int.MaxValue));
   });
+
+  [Test]
+  public void Canvasがないときは前の本文の文字数が残っていても全文を即時表示する() {
+    const string message = "<color=red>ABCDE</color>";
+    var text = _window.GetComponentInChildren<TextMeshProUGUI>();
+    text.maxVisibleCharacters = int.MaxValue;
+    text.text = "AB";
+    text.ForceMeshUpdate();
+    var parent = text.transform.parent;
+    try {
+      text.transform.SetParent(null, false);
+      Assert.That(text.canvas == null, Is.True);
+      Assert.That(text.textInfo.characterCount, Is.EqualTo(2));
+      text.maxVisibleCharacters = 1;
+      var show = _window.ShowText(message, CancellationToken.None);
+      Assert.That(show.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+      Assert.That(show.GetAwaiter().GetResult(), Is.False);
+      Assert.That(text.text, Is.EqualTo(message));
+      Assert.That(text.maxVisibleCharacters, Is.EqualTo(int.MaxValue));
+    } finally {
+      text.transform.SetParent(parent, false);
+    }
+  }
 
   [Test]
   public void バリアントを往復しても古い表示待ちが新しい本文やスキップを上書きしない() {

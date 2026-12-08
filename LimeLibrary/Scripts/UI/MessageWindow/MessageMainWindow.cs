@@ -69,11 +69,12 @@ public class MessageMainWindow : UISingleView {
       variantText.text = text;
       if (secondsPerCharacter <= 0 || string.IsNullOrEmpty(text)) return false;
 
+      // NOTE: Canvas またはフォントがないとメッシュを更新できないため、全文をそのまま表示する
+      if (variantText.canvas == null || variantText.font == null) return false;
+
       variantText.maxVisibleCharacters = 0;
       variantText.ForceMeshUpdate(true);
       int characterCount = variantText.textInfo.characterCount;
-      // NOTE: 親に Canvas がない場合などはメッシュを更新できないため、文字数が取れなければ本文の長さで送る
-      if (characterCount == 0) characterCount = text.Length;
       float duration = secondsPerCharacter * characterCount;
       float startTime = Time.time;
       while (Time.time - startTime < duration) {
@@ -121,8 +122,8 @@ public class MessageMainWindow : UISingleView {
     // 中断時は表示済みのところまで本文に残してから、次の表示に備えて制限を外す
     int visible = text.maxVisibleCharacters;
     int characterCount = text.textInfo.characterCount;
-    if (canceled && text.text == _playingText && (characterCount == 0 || visible < characterCount)) {
-      int end = characterCount == 0 || visible <= 0 ? visible : text.textInfo.characterInfo[visible].index;
+    if (canceled && text.text == _playingText && visible < characterCount) {
+      int end = visible <= 0 ? 0 : text.textInfo.characterInfo[visible].index;
       text.text = text.text.Substring(0, Mathf.Clamp(end, 0, text.text.Length));
     }
     text.maxVisibleCharacters = int.MaxValue;
