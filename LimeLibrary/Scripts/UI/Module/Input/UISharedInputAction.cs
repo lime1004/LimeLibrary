@@ -33,10 +33,10 @@ internal sealed class UISharedInputAction {
   private bool IsButton => _bindingSet.ActionType == InputActionType.Button;
   public bool IsWaitingRelease => _isWaitingRelease;
 
-  public UISharedInputAction(UIInputBindingSet bindingSet, ReadOnlyArray<InputDevice>? devices) {
+  public UISharedInputAction(string key, UIInputBindingSet bindingSet, ReadOnlyArray<InputDevice>? devices) {
     _bindingSet = bindingSet;
     _interactionPressPoint = FindInteractionPressPoint(bindingSet);
-    var actionMap = new InputActionMap("UIShared") { devices = devices };
+    var actionMap = new InputActionMap($"UIShared {key}") { devices = devices };
     _inputAction = actionMap.AddAction("UIShared", bindingSet.ActionType, interactions: bindingSet.Interactions);
     ApplyBindings();
 
@@ -84,6 +84,13 @@ internal sealed class UISharedInputAction {
       _inputAction.ChangeBinding(0).Erase();
     }
     ApplyBindings();
+    _inputAction.Enable();
+    WaitReleaseIfHeld();
+  }
+
+  internal void SetDevices(ReadOnlyArray<InputDevice>? devices) {
+    _inputAction.Disable();
+    _inputAction.actionMap.devices = devices;
     _inputAction.Enable();
     WaitReleaseIfHeld();
   }

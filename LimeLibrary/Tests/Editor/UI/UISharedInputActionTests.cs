@@ -140,6 +140,29 @@ public class UISharedInputActionTests : InputTestFixture {
   }
 
   [Test]
+  public void 押下中に機器を切り替えると一度だけ離しが届き切り替え先を押し直すまで押下が届かない() {
+    var other = InputSystem.AddDevice<Gamepad>();
+    UISharedInputActionRegistry.SetDevices(new InputDevice[] { _gamepad });
+    CreateReceiver("A", "<Gamepad>/buttonSouth");
+    Press(_gamepad.buttonSouth);
+    Press(other.buttonSouth);
+
+    UISharedInputActionRegistry.SetDevices(new InputDevice[] { _gamepad });
+    Assert.That(_log, Is.EqualTo(new[] { "A:press" }));
+
+    UISharedInputActionRegistry.SetDevices(new InputDevice[] { other });
+    Assert.That(_log, Is.EqualTo(new[] { "A:press", "A:release" }));
+    _log.Clear();
+    InputSystem.Update();
+    Release(_gamepad.buttonSouth);
+    Release(other.buttonSouth);
+    Assert.That(_log, Is.Empty);
+
+    PressAndRelease(other.buttonSouth);
+    Assert.That(_log, Is.EqualTo(new[] { "A:press", "A:release" }));
+  }
+
+  [Test]
   public void 空の機器一覧はすべての機器を除外し制限を解除すると両方から入力できる() {
     var other = InputSystem.AddDevice<Gamepad>();
     CreateReceiver("A", "<Gamepad>/buttonSouth");
