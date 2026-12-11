@@ -118,7 +118,7 @@ public static class ProbabilityParameterExtensions {
     }
 
     // NOTE: 乱数が総重量と等しいとどれにも当たらないため、重みのある最後の候補にする
-    result ??= lastWeightedProbability;
+    if (result == null && random >= totalWeight) result = lastWeightedProbability;
 
     return result == null ? default : result.Content;
   }
@@ -163,7 +163,7 @@ public static class ProbabilityParameterExtensions {
       }
 
       // NOTE: 乱数が総重量と等しいとどれにも当たらないため、重みのある最後の候補にする
-      if (!isHit && lastWeightedProbability != null) lotteryedList.Add(lastWeightedProbability);
+      if (!isHit && random >= totalWeight && lastWeightedProbability != null) lotteryedList.Add(lastWeightedProbability);
     }
 
     return lotteryedList.Select(probability => probability.Content).ToList();
