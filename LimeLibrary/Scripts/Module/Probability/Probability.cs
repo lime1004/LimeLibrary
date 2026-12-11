@@ -108,12 +108,17 @@ public static class ProbabilityParameterExtensions {
     // 抽選判定
     float totalRnd = 0f;
     IProbability<T> result = null;
+    IProbability<T> lastWeightedProbability = null;
     for (int i = 0; i < probabilityCount; i++) {
       totalRnd += probabilityList[i].Weight;
+      if (probabilityList[i].Weight > 0f) lastWeightedProbability = probabilityList[i];
       if (!(random < totalRnd)) continue;
       result = probabilityList[i];
       break;
     }
+
+    // NOTE: 乱数が総重量と等しいとどれにも当たらないため、重みのある最後の候補にする
+    result ??= lastWeightedProbability;
 
     return result == null ? default : result.Content;
   }
@@ -142,16 +147,23 @@ public static class ProbabilityParameterExtensions {
 
       // 抽選判定
       float totalRnd = 0f;
+      bool isHit = false;
+      IProbability<T> lastWeightedProbability = null;
       for (int k = 0; k < probabilityCount; k++) {
         var probability = probabilityList[k];
         if (isIgnoreLotteryed && lotteryedList.Contains(probability)) continue;
 
         totalRnd += probability.Weight;
+        if (probability.Weight > 0f) lastWeightedProbability = probability;
         if (random < totalRnd) {
           lotteryedList.Add(probability);
+          isHit = true;
           break;
         }
       }
+
+      // NOTE: 乱数が総重量と等しいとどれにも当たらないため、重みのある最後の候補にする
+      if (!isHit && lastWeightedProbability != null) lotteryedList.Add(lastWeightedProbability);
     }
 
     return lotteryedList.Select(probability => probability.Content).ToList();
