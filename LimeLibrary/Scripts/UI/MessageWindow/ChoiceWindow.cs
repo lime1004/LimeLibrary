@@ -31,11 +31,23 @@ public class ChoiceWindow : UISingleView {
   private readonly List<ChoiceData> _choiceDataList = new List<ChoiceData>(32);
   private SelectableGroup _selectableGroup;
   private UIInputReceiver _inputReceiver;
+  private bool _isLoop;
 
   public bool IsEnableCancel { get; set; }
 
+  public bool IsLoop {
+    get => _isLoop;
+    set {
+      _isLoop = value;
+      if (_selectableGroup == null) return;
+      _selectableGroup.IsLoop = value;
+      _selectableGroup.SetupNavigation();
+    }
+  }
+
   protected override UniTask OnInitialize(CancellationToken cancellationToken) {
     _selectableGroup = new SelectableGroupVertical(this, SelectableGroupSelectMode.Auto);
+    _selectableGroup.IsLoop = _isLoop;
     _inputReceiver = new UIInputReceiver(this);
     // キャンセル入力は未設定の構成も許容する
     if (_cancelInputAction != null && _cancelInputAction.action != null) {
