@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using LimeLibrary.Extensions;
 using LimeLibrary.UI.View;
 using LimeLibrary.Utility;
 using TMPro;
@@ -60,16 +59,37 @@ public class MessageMainWindow : UISingleView {
     using var mergedCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cancellationTokenSource.Token);
 
     variantText.text = string.Empty;
+    variantText.maxVisibleCharacters = int.MaxValue;
     try {
       // 再生中の扱いにしてから待つので、待つ間も WaitText と SkipText が効く
       await waitBeforePlay;
       if (mergedCancellationTokenSource.IsCancellationRequested) return true;
 
-      float duration = _messageWindowSettings.ShowTextDurationEveryChar * text.Length * durationMultiplier;
-      return await variantText.PlayTextTween(text, duration, mergedCancellationTokenSource.Token).SuppressCancellationThrow();
+      float secondsPerCharacter = _messageWindowSettings.ShowTextDurationEveryChar * durationMultiplier;
+      variantText.text = text;
+      if (secondsPerCharacter <= 0 || string.IsNullOrEmpty(text)) return false;
+
+      // NOTE: Canvas またはフォントがないとメッシュを更新できないため、全文をそのまま表示する
+      if (variantText.canvas == null || variantText.font == null) return false;
+
+      variantText.maxVisibleCharacters = 0;
+      variantText.ForceMeshUpdate(true);
+      int characterCount = variantText.textInfo.characterCount;
+      float duration = secondsPerCharacter * characterCount;
+      float startTime = Time.time;
+      while (Time.time - startTime < duration) {
+        if (await UniTask.NextFrame(mergedCancellationTokenSource.Token).SuppressCancellationThrow()) return true;
+
+        float progress = Mathf.Clamp01((Time.time - startTime) / duration);
+        variantText.maxVisibleCharacters = (int) (progress * characterCount);
+      }
+      return false;
     } finally {
       // 後続の再生要求やバリアント切り替えに追い越されていたら状態を戻さない
-      if (generation == _textGeneration) _isShowingText = false;
+      if (generation == _textGeneration) {
+        ReleaseCharacterLimit(variantText, mergedCancellationTokenSource.IsCancellationRequested);
+        _isShowingText = false;
+      }
     }
   }
 
@@ -85,6 +105,7 @@ public class MessageMainWindow : UISingleView {
 
     _cancellationTokenSource?.Cancel();
     variantText.text = _playingText;
+    variantText.maxVisibleCharacters = int.MaxValue;
   }
 
   private int BeginText(string text) {
@@ -95,7 +116,21 @@ public class MessageMainWindow : UISingleView {
     return ++_textGeneration;
   }
 
-  private void StopText() {
+  private void ReleaseCharacterLimit(TextMeshProUGUI text, bool canceled) {
+    if (text == null || text.maxVisibleCharacters == int.MaxValue) return;
+
+    // 中断時は表示済みのところまで本文に残してから、次の表示に備えて制限を外す
+    int visible = text.maxVisibleCharacters;
+    int characterCount = text.textInfo.characterCount;
+    if (canceled && text.text == _playingText && visible < characterCount) {
+      int end = visible <= 0 ? 0 : text.textInfo.characterInfo[visible].index;
+      text.text = text.text.Substring(0, Mathf.Clamp(end, 0, text.text.Length));
+    }
+    text.maxVisibleCharacters = int.MaxValue;
+  }
+
+  private void StopText(TextMeshProUGUI previousText) {
+    if (_isShowingText) ReleaseCharacterLimit(previousText, true);
     CancelAndDisposeTokenSource();
     _textGeneration++;
     _isShowingText = false;
@@ -128,7 +163,7 @@ public class MessageMainWindow : UISingleView {
     Assertion.Assert(_activeVariant != null, $"WindowVariant is not found. Type: {_messageWindowType}");
 
     // 別のバリアントへ移ったら、前のTextで進行中の再生は打ち切る
-    if (previousVariant != _activeVariant) StopText();
+    if (previousVariant != _activeVariant) StopText(previousVariant?.Text);
   }
 }
 
