@@ -294,25 +294,21 @@ public static class ResourceLoader {
 #endif
 
   private static GameObject InstantiatePrefab(DynamicResource<GameObject> prefab, Transform parent) {
-    GameObject instance = null;
-    try {
-      if (!prefab.HasResource()) return null;
-      instance = UnityUtility.Instantiate(prefab.Resource, parent);
-      if (instance == null) return null;
-
-#if LIME_R3
-      prefab.AddTo(instance);
-#else
-      instance.AddComponent<PrefabResourceLifetime>().Bind(prefab);
-#endif
-      prefab = null;
-      return instance;
-    } finally {
-      if (prefab != null) {
-        if (instance != null) Object.Destroy(instance);
-        prefab.Dispose();
-      }
+    if (!prefab.HasResource()) {
+      prefab.Dispose();
+      return null;
     }
+    var instance = UnityUtility.Instantiate(prefab.Resource, parent);
+    if (instance == null) {
+      prefab.Dispose();
+      return null;
+    }
+#if LIME_R3
+    prefab.AddTo(instance);
+#else
+    instance.AddComponent<PrefabResourceLifetime>().Bind(prefab);
+#endif
+    return instance;
   }
 }
 
